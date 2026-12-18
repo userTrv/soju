@@ -44,6 +44,27 @@ static inline enum cloud_act cloud_decide(const uint8_t *local, const uint8_t *c
   return ACT_CONFLICT;
 }
 
+/* Одно имя файла на все три стороны (облако, диск, --state): "\" → "/", без повторных "/" и без "/"
+ * в начале пути и в конце. Steam сам хранит "%Root%a/b.dat", а путь правила бывает "a\\" или "a/" —
+ * без этого один и тот же файл выглядел двумя, и pull писал облачный поверх диска без проверки.
+ * Правит строку на месте, возвращает её же. */
+static inline char *cloud_norm_name(char *s) {
+  char *p = s;
+  if (s[0] == '%') {
+    char *e = strchr(s + 1, '%');
+    if (e) p = e + 1;
+  }
+  char *w = p;
+  for (const char *r = p; *r; r++) {
+    char c = *r == '\\' ? '/' : *r;
+    if (c == '/' && (w == p || w[-1] == '/')) continue;
+    *w++ = c;
+  }
+  while (w > p && w[-1] == '/') w--;
+  *w = 0;
+  return s;
+}
+
 /* Время для отчёта: ISO 8601 с часовым поясом «+03:00» — его понимают и человек, и Date в JS. */
 static inline void cloud_iso(time_t t, char out[32]) {
   struct tm tm;

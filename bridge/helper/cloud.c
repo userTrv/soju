@@ -21,6 +21,7 @@
 #include <errno.h>
 #include <fnmatch.h>
 #include <stdio.h>
+#include <strings.h>
 #include <sys/stat.h>
 #include <sys/time.h>
 #include <time.h>
@@ -507,6 +508,7 @@ static void scan(const rule *r, const char *dir, const char *rel) {
       lfile *l = &g_local[g_nlocal++];
       l->name = malloc(strlen(r->root) + strlen(r->path) + strlen(relp) + 8);
       sprintf(l->name, "%%%s%%%s/%s", r->root, r->path, relp);
+      cloud_norm_name(l->name);
       l->path = strdup(path);
       l->mtime = st.st_mtime;
       size_t n = 0;
@@ -530,6 +532,16 @@ static void state_load(void) {
     line[strcspn(line, "\n")] = 0;
     char *tab = strchr(line, '\t');
     if (!tab || tab - line != SHA_LEN * 2) continue;
+    cloud_norm_name(tab + 1);
+    /* Старый --state мог хранить один файл под двумя именами ("a//b" и "a/b"). Совпали — одна
+     * запись; разошлись — неизвестно, что синхронизировали последним: запись убираем, и разные
+     * диск и облако станут конфликтом, а не молчаливым pull. */
+    int j = 0;
+    while (j < g_nstate && strcmp(g_state[j].name, tab + 1)) j++;
+    if (j < g_nstate) {
+      if (strncmp(g_state[j].sha, line, SHA_LEN * 2)) g_state[j].sha[0] = 0;
+      continue;
+    }
     memcpy(g_state[g_nstate].sha, line, SHA_LEN * 2);
     g_state[g_nstate].sha[SHA_LEN * 2] = 0;
     g_state[g_nstate++].name = strdup(tab + 1);
@@ -538,7 +550,7 @@ static void state_load(void) {
 }
 
 static const char *state_get(const char *name) {
-  for (int i = 0; i < g_nstate; i++) if (!strcmp(g_state[i].name, name)) return g_state[i].sha;
+  for (int i = 0; i < g_nstate; i++) if (!strcmp(g_state[i].name, name)) return g_state[i].sha[0] ? g_state[i].sha : NULL;
   return NULL;
 }
 
@@ -555,7 +567,7 @@ static void state_save(void) {
   mkdirs(g_state_path);
   FILE *f = fopen(tmp, "w");
   if (!f) return;
-  for (int i = 0; i < g_nstate; i++) fprintf(f, "%s\t%s\n", g_state[i].sha, g_state[i].name);
+  for (int i = 0; i < g_nstate; i++) if (g_state[i].sha[0]) fprintf(f, "%s\t%s\n", g_state[i].sha, g_state[i].name);
   if (fclose(f) == 0) rename(tmp, g_state_path);
   else unlink(tmp);
 }
@@ -596,6 +608,7 @@ static void load_cloud(void) {
     cfile *c = &g_cloud[g_ncloud++];
     c->name = malloc(strlen(pre) + strlen(raw[i].file) + 1);
     sprintf(c->name, "%s%s", pre, raw[i].file);
+    cloud_norm_name(c->name);
     memcpy(c->sha, raw[i].sha, SHA_LEN);
     c->ts = raw[i].ts;
     c->size = raw[i].size;
@@ -641,6 +654,16 @@ static void say_conflict(const item *it) {
 static const lfile *find_local(const char *name) {
   for (int i = 0; i < g_nlocal; i++) if (!strcmp(g_local[i].name, name)) return &g_local[i];
   return NULL;
+}
+
+/* Тот же файл на диске под другим именем (регистр, разделители) — тоже он: иначе pull запишет поверх. */
+static const lfile *find_local_path(const char *name) {
+  char *path = local_path(name);
+  if (!path) return NULL;
+  const lfile *l = NULL;
+  for (int i = 0; i < g_nlocal && !l; i++) if (!strcasecmp(g_local[i].path, path)) l = &g_local[i];
+  free(path);
+  return l;
 }
 
 static const cfile *find_cloud(const char *name) {
@@ -940,6 +963,7 @@ int cloud_main(int argc, char **argv) {
       r->pattern = strsep(&s, ":");
       r->recursive = s && !strcmp(s, "1");
       if (!r->root || !r->path || !r->pattern) die("--rule ROOT:PATH:PATTERN:RECURSIVE");
+      cloud_norm_name(r->path);
     }
   }
   bool status = !strcmp(mode, "status"), pulling = !strcmp(mode, "pull"), pushing = !strcmp(mode, "push");
@@ -985,10 +1009,16 @@ int cloud_main(int argc, char **argv) {
   static item its[MAXF * 2];
   int n = 0, conflicts = 0;
   for (int i = 0; i < g_ncloud; i++) its[n++].name = g_cloud[i].name;
-  for (int i = 0; i < g_nlocal; i++) if (!find_cloud(g_local[i].name)) its[n++].name = g_local[i].name;
+  for (int i = 0; i < g_nlocal; i++) {
+    if (find_cloud(g_local[i].name)) continue;
+    bool paired = false;  /* уже взят облачным файлом по пути */
+    for (int j = 0; j < g_ncloud && !paired; j++) paired = !find_local(g_cloud[j].name) && find_local_path(g_cloud[j].name) == &g_local[i];
+    if (!paired) its[n++].name = g_local[i].name;
+  }
   for (int i = 0; i < n; i++) {
     item *it = &its[i];
     it->l = find_local(it->name);
+    if (!it->l) it->l = find_local_path(it->name);
     it->c = find_cloud(it->name);
     it->act = cloud_decide(it->l ? it->l->sha : NULL, it->c ? it->c->sha : NULL, state_get(it->name));
     conflicts += it->act == ACT_CONFLICT;
@@ -1052,13 +1082,14 @@ int cloud_main(int argc, char **argv) {
     if (it->write) {
       char *path = it->l ? strdup(it->l->path) : local_path(it->name);
       if (!path) { warn("soju cloud: нет каталога для %s\n", mask(it->name)); failed++; continue; }
+      /* Что бы ни решило сравнение, файл на диске перед записью уходит в backups: решение могло
+       * ошибиться (так однажды пропали четыре дня сейвов), а копия стоит килобайты. */
       bool saved = true;
-      if (it->l) {
-        size_t on = 0;
-        uint8_t *old = slurp(it->l->path, &on);
-        if (old) saved = backup(it->name, old, on, "local");
-        free(old);
-      }
+      size_t on = 0;
+      uint8_t *old = slurp(path, &on);
+      if (!old && access(path, F_OK) == 0) saved = false;  /* есть, но не прочитать — не трогаем */
+      else if (old && !(on == it->n && !memcmp(old, it->data, on))) saved = backup(it->name, old, on, "local");
+      free(old);
       if (!saved) {
         /* Без копии локальный файл не трогаем. */
         failed++;
