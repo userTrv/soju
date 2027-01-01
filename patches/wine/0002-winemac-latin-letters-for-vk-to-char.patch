@@ -1,0 +1,23 @@
+winemac: латиница для A–Z в MAPVK_VK_TO_CHAR
+
+Windows (и win32u в самом Wine) на MapVirtualKey(VK_TO_CHAR) для VK_A–VK_Z
+отвечает той же латинской буквой при любой раскладке. winemac.drv отвечал
+буквой текущей раскладки: под русской W становилась «Ц», и игры на Unreal
+Engine не узнавали WASD.
+
+--- a/dlls/winemac.drv/keyboard.c
++++ b/dlls/winemac.drv/keyboard.c
+@@ -1577,6 +1577,13 @@
+             UniCharCount len;
+             BOOL deadKey = FALSE;
+ 
++            /* As on Windows and in win32u: letters don't depend on the layout. */
++            if ('A' <= wCode && wCode <= 'Z')
++            {
++                ret = wCode;
++                break;
++            }
++
+             if ((VK_PRIOR <= wCode && wCode <= VK_HELP) ||
+                 (VK_F1 <= wCode && wCode <= VK_F24))
+                 break;

@@ -31,4 +31,7 @@ check "32 бита через wow64" "$("$ENGINE/bin/soju" "$t/bits32.exe" 2>/de
 
 "$MINGW/bin/x86_64-w64-mingw32-clang" -O1 -o "$t/tls.exe" "$SOJU_ROOT/tests/tls.c" -lcrypt32 -lbcrypt -lwinhttp -lsecur32
 check "криптография" "$("$ENGINE/bin/soju" "$t/tls.exe" 2>/dev/null | tr -d '\r')" "ecdsa=1 ecc_roots=1 schannel=1"
+"$MINGW/bin/x86_64-w64-mingw32-clang" -O1 -o "$t/keys.exe" "$SOJU_ROOT/tests/keys.c" -luser32
+# ловит ошибку только под нелатинской раскладкой мака; саму раскладку тест не переключает
+check "буквы клавиш" "$("$ENGINE/bin/soju" "$t/keys.exe" 2>/dev/null | tr -d '\r' | grep -o 'latin=.')" "latin=1"
 exit "$fail"
