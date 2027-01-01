@@ -12,7 +12,8 @@ int main(void) {
     for (UINT vk = 'A'; vk <= 'Z'; vk++) latin &= MapVirtualKeyW(vk, MAPVK_VK_TO_CHAR) == vk;
     // скан-коды W A S D: от раскладки зависят только буквы, место клавиш — нет
     const UINT scan[4] = {0x11, 0x1e, 0x1f, 0x20};
-    printf("layout=%04x latin=%d wasd=", LOWORD((UINT_PTR)GetKeyboardLayout(0)), latin);
+    // буква на клавише «;» показывает, под какой раскладкой шёл тест: 003b — английская, 0416 — русская
+    printf("semicolon=%04x latin=%d wasd=", MapVirtualKeyW(MapVirtualKeyW(0x27, MAPVK_VSC_TO_VK), MAPVK_VK_TO_CHAR), latin);
     for (int i = 0; i < 4; i++) printf("%c", MapVirtualKeyW(scan[i], MAPVK_VSC_TO_VK));
     printf(" chars=");
     for (int i = 0; i < 4; i++) printf("%s%04x", i ? "," : "", MapVirtualKeyW("WASD"[i], MAPVK_VK_TO_CHAR));
