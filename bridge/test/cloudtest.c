@@ -39,6 +39,16 @@ int main(void) {
   EXPECT(cloud_decide(NULL, a, hb) == ACT_PULL);
   EXPECT(cloud_decide(NULL, NULL, ha) == ACT_NONE);
 
+  /* Один файл — одно имя: путь правила с "/" или "\" в конце давал "KORRIDOR//SaveFile.data". */
+  char n1[] = "%WinAppDataLocalLow%TinyToad/KORRIDOR//SaveFile.data";
+  EXPECT(!strcmp(cloud_norm_name(n1), "%WinAppDataLocalLow%TinyToad/KORRIDOR/SaveFile.data"));
+  char n2[] = "%WinAppDataLocalLow%TinyToad\\\\KORRIDOR\\\\SaveFile.data";
+  EXPECT(!strcmp(cloud_norm_name(n2), "%WinAppDataLocalLow%TinyToad/KORRIDOR/SaveFile.data"));
+  char n3[] = "%gameinstall%/saves/";
+  EXPECT(!strcmp(cloud_norm_name(n3), "%gameinstall%saves"));
+  char n4[] = "sct/a.json";
+  EXPECT(!strcmp(cloud_norm_name(n4), "sct/a.json"));
+
   /* ISO 8601 с двоеточием в поясе: 2026-10-30T13:42:59+03:00. */
   setenv("TZ", "Europe/Moscow", 1);
   tzset();
