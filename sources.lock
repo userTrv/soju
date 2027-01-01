@@ -17,6 +17,21 @@ FREETYPE_VERSION=2.13.3
 FREETYPE_URL="https://download.savannah.nongnu.org/releases/freetype/freetype-2.13.3.tar.xz https://downloads.sourceforge.net/project/freetype/freetype2/2.13.3/freetype-2.13.3.tar.xz"
 FREETYPE_SHA256=0550350666d427c74daeb85d5ac7bb353acba5f76956395995311a9c6f063289
 
+# GnuTLS и его зависимости (scripts/build-gnutls.sh). sha256 сверены с формулами Homebrew.
+# unistring — встроенный в GnuTLS.
+GMP_VERSION=6.3.0
+GMP_URL="https://ftp.gnu.org/gnu/gmp/gmp-6.3.0.tar.xz https://ftpmirror.gnu.org/gmp/gmp-6.3.0.tar.xz"
+GMP_SHA256=a3c2b80201b89e68616f4ad30bc66aee4927c3ce50e33929ca819d5c43538898
+NETTLE_VERSION=4.0
+NETTLE_URL="https://ftp.gnu.org/gnu/nettle/nettle-4.0.tar.gz https://ftpmirror.gnu.org/nettle/nettle-4.0.tar.gz"
+NETTLE_SHA256=3addbc00da01846b232fb3bc453538ea5468da43033f21bb345cb1e9073f5094
+LIBTASN1_VERSION=4.21.0
+LIBTASN1_URL="https://ftp.gnu.org/gnu/libtasn1/libtasn1-4.21.0.tar.gz https://ftpmirror.gnu.org/libtasn1/libtasn1-4.21.0.tar.gz"
+LIBTASN1_SHA256=1d8a444a223cc5464240777346e125de51d8e6abf0b8bac742ac84609167dc87
+GNUTLS_VERSION=3.8.14
+GNUTLS_URL=https://www.gnupg.org/ftp/gcrypt/gnutls/v3.8/gnutls-3.8.14.tar.xz
+GNUTLS_SHA256=7e2d258071f5db9620aa7ff34259331d004f7beafa3eb18560cfaf60acfbf02a
+
 # Wine Mono (.NET) и Wine Gecko (mshtml) — версии и sha256 из dlls/appwiz.cpl/addons.c этого Wine.
 # Лежат в share/wine/{mono,gecko} движка: Wine ставит их в префикс сам, без окна «Установить?».
 WINE_MONO_URL=https://dl.winehq.org/wine/wine-mono/10.4.1/wine-mono-10.4.1-x86.msi
