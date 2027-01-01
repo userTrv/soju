@@ -78,26 +78,35 @@ if [[ ! -f "$DEPS/lib/libfreetype.6.dylib" ]]; then
   install_name_tool -id @rpath/libfreetype.6.dylib "$DEPS/lib/libfreetype.6.dylib"
 fi
 
+# --- GnuTLS (HTTPS, эллиптические кривые и сертификаты; без него онлайн-игры не входят на серверы) ---
+"$ROOT/scripts/build-gnutls.sh"
+
 # --- Wine ---
 OBJ="$W/obj/wine-$CROSSOVER_VERSION"
 export PATH="$MINGW/bin:$(dirname "$BISON"):$PATH"
 # pkg-config видит только наши x86_64-зависимости, не arm64-библиотеки Homebrew.
 export PKG_CONFIG_LIBDIR="$DEPS/lib/pkgconfig" PKG_CONFIG_PATH=
-if [[ ! -f "$OBJ/Makefile" ]]; then
+CONFIGURE=(--host="$HOST" --prefix="$OUT"
+  CC="$CC_X64" CXX="$CXX_X64"
+  LDFLAGS="-Wl,-rpath,@loader_path/../.."
+  FREETYPE_CFLAGS="-I$DEPS/include/freetype2" FREETYPE_LIBS="-L$DEPS/lib -lfreetype"
+  GNUTLS_CFLAGS="-I$DEPS/include" GNUTLS_LIBS="-L$DEPS/lib -lgnutls"
+  --enable-archs=i386,x86_64 --disable-tests --disable-win16
+  --with-mingw --with-freetype --with-gnutls --with-coreaudio --with-opencl
+  --without-x --without-wayland --without-alsa --without-oss --without-pulse --without-udev
+  --without-v4l2 --without-capi --without-dbus --without-gphoto --without-sane --without-krb5
+  --without-netapi --without-pcap --without-usb --without-gstreamer --without-sdl
+  --without-vulkan --without-inotify --without-gssapi --without-cups)
+# Сменились параметры или каталог результата — configure запускается заново в том же дереве.
+CONF_ID="$(printf '%s\n' "${CONFIGURE[@]}" | shasum -a 256 | cut -c1-12)"
+if [[ ! -f "$OBJ/Makefile" || "$(cat "$OBJ/.configure-id" 2>/dev/null)" != "$CONF_ID" ]]; then
   say "configure Wine"
   mkdir -p "$OBJ"
-  (cd "$OBJ" && "$SRC/wine/configure" --host="$HOST" --prefix="$OUT" \
-      CC="$CC_X64" CXX="$CXX_X64" \
-      LDFLAGS="-Wl,-rpath,@loader_path/../.." \
-      FREETYPE_CFLAGS="-I$DEPS/include/freetype2" FREETYPE_LIBS="-L$DEPS/lib -lfreetype" \
-      --enable-archs=i386,x86_64 --disable-tests --disable-win16 \
-      --with-mingw --with-freetype --with-coreaudio --with-opencl \
-      --without-x --without-wayland --without-alsa --without-oss --without-pulse --without-udev \
-      --without-v4l2 --without-capi --without-dbus --without-gphoto --without-sane --without-krb5 \
-      --without-netapi --without-pcap --without-usb --without-gstreamer --without-sdl \
-      --without-gnutls --without-vulkan --without-inotify --without-gssapi --without-cups \
-      > "$OBJ.configure.log" 2>&1) || { tail -30 "$OBJ.configure.log"; die "configure упал, лог: $OBJ.configure.log"; }
+  (cd "$OBJ" && "$SRC/wine/configure" "${CONFIGURE[@]}" > "$OBJ.configure.log" 2>&1) \
+    || { tail -30 "$OBJ.configure.log"; die "configure упал, лог: $OBJ.configure.log"; }
   grep -E '^configure: (WARNING|error)' "$OBJ.configure.log" || true
+  grep -q '^#define SONAME_LIBGNUTLS' "$OBJ/include/config.h" || die "configure не нашёл GnuTLS, лог: $OBJ.configure.log"
+  echo "$CONF_ID" > "$OBJ/.configure-id"
 fi
 
 say "собираю Wine ($JOBS потоков)"
@@ -110,6 +119,7 @@ say "устанавливаю в $OUT"
 rm -rf "$OUT"
 make -C "$OBJ" install-lib > "$OBJ.install.log" 2>&1 || { tail -30 "$OBJ.install.log"; die "make install упал"; }
 cp -a "$DEPS/lib/"libfreetype*.dylib "$OUT/lib/"
+cp -a "$DEPS/lib/"lib{gmp,nettle,hogweed,tasn1,gnutls}.*.dylib "$OUT/lib/"
 for addon in mono:WINE_MONO gecko:WINE_GECKO_X86 gecko:WINE_GECKO_X64; do
   dir="${addon%%:*}" var="${addon#*:}"
   url="$(eval echo "\$${var}_URL")" sha="$(eval echo "\$${var}_SHA256")"
@@ -117,7 +127,7 @@ for addon in mono:WINE_MONO gecko:WINE_GECKO_X86 gecko:WINE_GECKO_X64; do
   mkdir -p "$OUT/share/wine/$dir"
   cp "$W/dl/$(basename "$url")" "$OUT/share/wine/$dir/"
 done
-# Лицензии всего, что лежит в движке: Wine (LGPL), freetype (FTL или GPLv2), перечень частей.
+# Лицензии всего, что лежит в движке: Wine и GnuTLS (LGPL), freetype (FTL или GPLv2), перечень частей.
 DOC="$OUT/share/doc/soju"
 mkdir -p "$DOC/wine" "$DOC/freetype"
 cp "$SRC/wine/"{LICENSE,COPYING.LIB,AUTHORS} "$DOC/wine/"
@@ -126,6 +136,7 @@ fetch "$FREETYPE_URL" "$FREETYPE_SHA256" "$FT_TAR"
 tar xJf "$FT_TAR" -C "$DOC/freetype" --strip-components 2 \
   "freetype-$FREETYPE_VERSION/docs/FTL.TXT" "freetype-$FREETYPE_VERSION/docs/GPLv2.TXT"
 tar xJf "$FT_TAR" -C "$DOC/freetype" --strip-components 1 "freetype-$FREETYPE_VERSION/LICENSE.TXT"
+cp -R "$DEPS/licenses/." "$DOC/"
 cp "$ROOT/LICENSE" "$ROOT/NOTICE.md" "$DOC/"
 # bin/soju — wine с настройками движка: msync, D3DMetal, если подключён.
 cat > "$OUT/bin/soju" <<'EOF'

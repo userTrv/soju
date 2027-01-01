@@ -4,10 +4,10 @@ name: engine
 
 on:
   pull_request:
-    paths: [scripts/build-engine.sh, scripts/smoke-engine.sh, scripts/package-engine.sh, scripts/install-d3dmetal.sh, scripts/lib.sh, sources.lock, patches/**, tests/**, .github/workflows/engine.yml]
+    paths: [scripts/build-engine.sh, scripts/build-gnutls.sh, scripts/smoke-engine.sh, scripts/package-engine.sh, scripts/install-d3dmetal.sh, scripts/lib.sh, sources.lock, patches/**, tests/**, .github/workflows/engine.yml]
   push:
     branches: [main]
-    paths: [scripts/build-engine.sh, scripts/smoke-engine.sh, scripts/package-engine.sh, scripts/install-d3dmetal.sh, scripts/lib.sh, sources.lock, patches/**, tests/**, .github/workflows/engine.yml]
+    paths: [scripts/build-engine.sh, scripts/build-gnutls.sh, scripts/smoke-engine.sh, scripts/package-engine.sh, scripts/install-d3dmetal.sh, scripts/lib.sh, sources.lock, patches/**, tests/**, .github/workflows/engine.yml]
   workflow_dispatch:
 
 permissions:
